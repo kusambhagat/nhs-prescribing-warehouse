@@ -2,15 +2,17 @@
 
 A SQL Server data warehouse built from real NHS prescribing data. It loads a raw CSV into a staging table, checks it, and models it as a star schema for analysis.
 
-**Status: in progress.** The warehouse is built and loaded. Business analysis is under way.
+**Main finding:** NHS England's sertraline prescribing cost £3.12 million in April 2026, 12.87% below list price. Regional discounts range from 11.48% to 13.57%, and the regions with the lowest discounts spend the largest share on liquid medicines, which get almost no discount.
+
+**Status:** the warehouse and first round of SQL analysis are done. The Power BI dashboard is next.
 
 | Stage | Status |
 |---|---|
 | Star schema design | Done |
 | Staging load and checks | Done |
 | Dimension and fact loads | Done |
-| Business questions | 1 of 6 started |
-| Power BI dashboard | Planned |
+| Business questions (SQL) | 7 queries done |
+| Power BI dashboard | Next |
 
 ## The data
 
@@ -78,13 +80,66 @@ Excel turned the long codes into scientific notation. The pipeline therefore loa
 - **Checks run before the inserts.** These cover practices with conflicting details, rows with no matching dimension, and values that will not convert.
 - **Unidentified practices stay in the data** with a flag, so totals remain complete.
 
-## Business questions
+## Findings
 
-**1. Are high-cost products used where cheaper equivalents exist?** (in progress)
-- Branded tablets cost far more than generic tablets of the same strength. Lustral 100mg cost about £0.98 per tablet, and generic sertraline 100mg about £0.03.
-- Liquid products cost £1.30 to £3.08 per ml. This cannot be compared directly with a price per tablet, so the next step is to compare cost per daily dose.
+All figures are for sertraline in England, April 2026. **NIC** (Net Ingredient Cost) is the list price. **Discount** is (NIC - actual cost) / NIC. The queries are in `sql/05_business_questions.sql`.
 
-**2. How large is the gap between list price and actual cost, and does it vary by region?** (next)
+| Total list price (NIC) | Total actual cost | Difference | Overall discount |
+|---:|---:|---:|---:|
+| £3,576,668 | £3,116,183 | £460,485 | 12.87% |
+
+### 1. Are high-cost products used where cheaper equivalents exist?
+
+*Query 1*
+
+Yes, but on a small scale.
+
+- Lustral 100mg cost about £0.98 per tablet. Generic sertraline 100mg cost about £0.03.
+- Branded products made up only 1.8% of actual cost (£55,040), so the possible saving from switching is limited.
+- Liquids cost £1.30 to £3.08 per ml and made up 21.6% of actual cost. A price per ml cannot be compared directly with a price per tablet, so the next step is cost per daily dose.
+
+### 2. How big is the gap between list price and actual cost?
+
+*Queries 2, 4 and 6*
+
+It depends mainly on the type of product.
+
+| Product type | NIC | Actual cost | Discount |
+|---|---:|---:|---:|
+| Generic tablets, 25mg, 50mg and 100mg | £2,601,572 | £2,157,805 | 17.06% |
+| Branded tablets (Lustral, Contulen) | £58,500 | £55,040 | 5.91% |
+| Generic tablets, 150mg and 200mg | £243,264 | £231,035 | 5.03% |
+| Liquids (all generic) | £673,331 | £672,304 | 0.15% |
+
+Overall, generics had a larger discount (12.99%) than brands (5.91%).
+
+### 3. Does the discount vary by region?
+
+*Queries 3 and 7*
+
+| Region | NIC | Actual cost | Discount | Liquids as % of NIC |
+|---|---:|---:|---:|---:|
+| South East | £556,973 | £481,395 | 13.57% | 17.1% |
+| North West | £493,674 | £426,729 | 13.56% | 15.8% |
+| London | £357,059 | £309,115 | 13.43% | 9.8% |
+| South West | £347,328 | £300,901 | 13.37% | 16.8% |
+| Midlands | £740,020 | £645,150 | 12.82% | 21.0% |
+| East of England | £439,852 | £384,783 | 12.52% | 20.3% |
+| North East and Yorkshire | £641,496 | £567,866 | 11.48% | 25.3% |
+
+- The gap between the highest and lowest region is about 2 percentage points.
+- The three regions with the lowest discounts have the highest share of liquids. This suggests that product mix explains much of the gap.
+- Unidentified practices (£265 NIC, 8.18% discount) are included in the totals but left out of this table.
+
+### How to read the discount
+
+These discounts are not prices negotiated by each region. Since April 2024, NHSBSA has calculated actual cost using separate national deduction rates for generics, brands and zero-discount products, plus some extra payments such as containers ([NHSBSA explanation](https://www.nhsbsa.nhs.uk/epact2-changes-actual-cost-reporting-calculation-pharmacy-only-0)). A lower regional discount does not mean that a region is buying badly.
+
+## Limitations
+
+- The data covers one month, so it cannot show trends. The monthly query (Query 5) is ready for when more months are loaded.
+- It covers one drug, so the results may not apply to other medicines.
+- The data does not show why a product was prescribed. For example, some patients need a liquid because they cannot swallow tablets.
 
 ## How to run it
 
@@ -99,11 +154,11 @@ You need SQL Server 2017 or later.
 | `02_load_staging.sql` | Loads the raw CSV and checks it |
 | `03_load_dims.sql` | Loads the date, drug and practice dimensions |
 | `04_load_fact.sql` | Checks for problems, then loads the fact table |
-| `05_business_questions.sql` | Analysis queries |
+| `05_business_questions.sql` | Seven analysis queries behind the findings |
 
 ## Next steps
 
-- Finish the remaining business questions
+- Compare cost per daily dose for tablets and liquids
 - Add more months of data to show trends
 - Build a Power BI dashboard
 
